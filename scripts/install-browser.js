@@ -23,4 +23,17 @@ if (result.status !== 0) {
   console.warn(
     "[browser] Chromium headless-shell install failed; the bot will continue and fall back to other browse providers.",
   );
+} else {
+  const check = spawnSync(process.execPath, [path.join(process.cwd(), "scripts", "check-browser.js")], {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      TMPDIR: tmpDir,
+      TMP: tmpDir,
+      TEMP: tmpDir,
+    },
+  });
+  if (check.status !== 0) {
+    console.warn("[browser] Chromium launch check failed; browse will use fallback providers.");
+  }
 }
