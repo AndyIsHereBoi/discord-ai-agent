@@ -101,6 +101,32 @@ const looksBlocked = (markdown) => {
   );
 };
 
+const CHALLENGE_TEXT =
+  /(checking your browser|pardon our interruption|verify you are human|just a moment|enable javascript and cookies)/i;
+
+const waitForChallengeResolution = async (page, timeoutMs = 15_000) => {
+  const readText = () =>
+    page.evaluate(() => document.body?.innerText?.slice(0, 2000) ?? "").catch(() => null);
+  const initial = await readText();
+  if (initial == null || !CHALLENGE_TEXT.test(initial)) return;
+  await page
+    .waitForFunction(
+      () =>
+        (() => {
+          const text = document.body?.innerText ?? "";
+          return (
+            text.length > 200 &&
+            !/(checking your browser|pardon our interruption|verify you are human|just a moment|enable javascript and cookies)/i.test(
+              text,
+            )
+          );
+        })(),
+      { timeout: timeoutMs, polling: 250 },
+    )
+    .catch(() => {});
+  await page.waitForTimeout(400);
+};
+
 let browserPromise = null;
 
 const getBrowser = async () => {
@@ -202,6 +228,10 @@ const browserBrowse = async (rawUrl, { signal } = {}) => {
         { timeout: 10_000, polling: 100 },
       )
       .catch(() => {});
+    await waitForChallengeResolution(
+      page,
+      Number(browserConfig.challengeWaitMs ?? 15_000),
+    );
     await page.waitForTimeout(Number(browserConfig.waitMs ?? 300));
 
     const title = await page.title();
@@ -333,6 +363,10 @@ export const screenshotUrl = async (rawUrl, { signal, fullPage = false } = {}) =
         polling: 100,
       })
       .catch(() => {});
+    await waitForChallengeResolution(
+      page,
+      Number(browserConfig.challengeWaitMs ?? 15_000),
+    );
     await page.waitForTimeout(Number(browserConfig.waitMs ?? 300));
     const buffer = await page.screenshot({ type: "jpeg", quality: 80, fullPage });
     const title = await page.title();
