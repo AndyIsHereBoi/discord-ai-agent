@@ -25,6 +25,89 @@ const platformToken =
 
 const DEFAULT_UA = `Mozilla/5.0 (${platformToken}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36`;
 
+const platformName = process.platform === "darwin" ? "macOS" : process.platform === "win32" ? "Windows" : "Linux";
+const architecture = os.arch() === "arm64" ? "arm" : os.arch() === "ia32" ? "x86" : "x86";
+const bitness = os.arch() === "ia32" ? "32" : "64";
+const platformVersion = os.release().split("-")[0];
+
+const buildClientHints = (fullVersion) => {
+  const major = String(fullVersion).split(".")[0];
+  const brands = [
+    { brand: "Google Chrome", version: major },
+    { brand: "Chromium", version: major },
+    { brand: "Not_A Brand", version: "99" },
+  ];
+  const fullVersionList = [
+    { brand: "Google Chrome", version: fullVersion },
+    { brand: "Chromium", version: fullVersion },
+    { brand: "Not_A Brand", version: "99.0.0.0" },
+  ];
+  const highEntropy = {
+    architecture,
+    bitness,
+    brands,
+    fullVersionList,
+    mobile: false,
+    model: "",
+    platform: platformName,
+    platformVersion,
+    uaFullVersion: fullVersion,
+    wow64: false,
+  };
+  return {
+    brands,
+    highEntropy,
+    headers: {
+      "sec-ch-ua": brands.map((entry) => `"${entry.brand}";v="${entry.version}"`).join(", "),
+      "sec-ch-ua-mobile": "?0",
+      "sec-ch-ua-platform": `"${platformName}"`,
+      "sec-ch-ua-platform-version": `"${platformVersion}"`,
+      "sec-ch-ua-arch": `"${architecture}"`,
+      "sec-ch-ua-bitness": `"${bitness}"`,
+      "sec-ch-ua-model": "",
+      "sec-ch-ua-full-version": `"${fullVersion}"`,
+      "sec-ch-ua-full-version-list": fullVersionList
+        .map((entry) => `"${entry.brand}";v="${entry.version}"`)
+        .join(", "),
+      "sec-ch-ua-wow64": "?0",
+    },
+  };
+};
+
+const clientHintsScript = (fullVersion) => {
+  const { brands, highEntropy } = buildClientHints(fullVersion);
+  return `
+    (() => {
+      const brands = ${JSON.stringify(brands)};
+      const highEntropy = ${JSON.stringify(highEntropy)};
+      const data = {
+        brands,
+        mobile: false,
+        platform: ${JSON.stringify(platformName)},
+        getHighEntropyValues: async (hints = []) => {
+          const result = { brands, mobile: false, platform: ${JSON.stringify(platformName)} };
+          for (const hint of hints) {
+            if (Object.prototype.hasOwnProperty.call(highEntropy, hint)) {
+              result[hint] = highEntropy[hint];
+            }
+          }
+          return result;
+        },
+        toJSON() {
+          return { brands, mobile: false, platform: ${JSON.stringify(platformName)} };
+        },
+      };
+      try {
+        Object.defineProperty(navigator, 'userAgentData', {
+          configurable: true,
+          enumerable: true,
+          get: () => data,
+        });
+      } catch {}
+    })();
+  `;
+};
+
 const turndown = new TurndownService({
   headingStyle: "atx",
   codeBlockStyle: "fenced",
@@ -194,6 +277,8 @@ const browserBrowse = async (rawUrl, { signal, onProgress } = {}) => {
   const browserConfig = settings.browser ?? {};
   const url = await assertPublicUrl(rawUrl);
   const browser = await getBrowser();
+  const fullVersion = browser.version();
+  const clientHints = buildClientHints(fullVersion);
   const context = await browser.newContext({
     userAgent: settings.userAgent ?? DEFAULT_UA,
     viewport: { width: 1366, height: 768 },
@@ -204,7 +289,10 @@ const browserBrowse = async (rawUrl, { signal, onProgress } = {}) => {
     colorScheme: "light",
     javaScriptEnabled: true,
     serviceWorkers: "block",
-    extraHTTPHeaders: { "accept-language": settings.acceptLanguage ?? "en-US,en;q=0.9" },
+    extraHTTPHeaders: {
+      "accept-language": settings.acceptLanguage ?? "en-US,en;q=0.9",
+      ...clientHints.headers,
+    },
   });
 
   if (signal?.aborted) {
@@ -232,6 +320,7 @@ const browserBrowse = async (rawUrl, { signal, onProgress } = {}) => {
       return route.continue();
     });
     await context.addInitScript(STEALTH_SCRIPT);
+    await context.addInitScript(clientHintsScript(fullVersion));
       const page = await context.newPage();
     page.setDefaultTimeout(Number(browserConfig.timeoutMs ?? 30_000));
     page.on("dialog", (dialog) => dialog.dismiss().catch(() => {}));
@@ -354,6 +443,8 @@ export const screenshotUrl = async (rawUrl, { signal, fullPage = false, onProgre
   const browserConfig = settings.browser ?? {};
   const url = await assertPublicUrl(rawUrl);
   const browser = await getBrowser();
+  const fullVersion = browser.version();
+  const clientHints = buildClientHints(fullVersion);
   const context = await browser.newContext({
     userAgent: settings.userAgent ?? DEFAULT_UA,
     viewport: { width: 1366, height: 768 },
@@ -363,6 +454,10 @@ export const screenshotUrl = async (rawUrl, { signal, fullPage = false, onProgre
     timezoneId: browserConfig.timezone ?? "America/Chicago",
     colorScheme: "light",
     serviceWorkers: "block",
+    extraHTTPHeaders: {
+      "accept-language": settings.acceptLanguage ?? "en-US,en;q=0.9",
+      ...clientHints.headers,
+    },
   });
 
   try {
@@ -372,6 +467,7 @@ export const screenshotUrl = async (rawUrl, { signal, fullPage = false, onProgre
       return route.continue();
     });
     await context.addInitScript(STEALTH_SCRIPT);
+    await context.addInitScript(clientHintsScript(fullVersion));
     const page = await context.newPage();
     page.setDefaultTimeout(Number(browserConfig.timeoutMs ?? 30_000));
     await page.goto(url.toString(), {
