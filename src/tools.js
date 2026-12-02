@@ -270,6 +270,9 @@ const getBrowser = async () => {
 const STEALTH_SCRIPT = `
   (() => {
     try {
+      delete navigator.webdriver;
+    } catch {}
+    try {
       Object.defineProperty(Navigator.prototype, 'webdriver', {
         configurable: true,
         get: () => false,
@@ -297,7 +300,7 @@ const browserBrowse = async (rawUrl, { signal, onProgress } = {}) => {
     javaScriptEnabled: true,
     serviceWorkers: "block",
     extraHTTPHeaders: {
-      "accept-language": settings.acceptLanguage ?? "en-US,en;q=0.9",
+      "accept-language": settings.acceptLanguage ?? "en-US",
       ...clientHints.headers,
     },
   });
@@ -396,7 +399,7 @@ const nativeBrowse = async (rawUrl, { signal } = {}) => {
       headers: {
         "user-agent": settings.userAgent ?? DEFAULT_UA,
         accept: "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5",
-        "accept-language": settings.acceptLanguage ?? "en-US,en;q=0.9",
+        "accept-language": settings.acceptLanguage ?? "en-US",
         "cache-control": "no-cache",
         "sec-fetch-dest": "document",
         "sec-fetch-mode": "navigate",
@@ -462,7 +465,7 @@ export const screenshotUrl = async (rawUrl, { signal, fullPage = false, onProgre
     colorScheme: "light",
     serviceWorkers: "block",
     extraHTTPHeaders: {
-      "accept-language": settings.acceptLanguage ?? "en-US,en;q=0.9",
+      "accept-language": settings.acceptLanguage ?? "en-US",
       ...clientHints.headers,
     },
   });
