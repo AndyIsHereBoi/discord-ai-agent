@@ -342,7 +342,7 @@ const browserBrowse = async (rawUrl, { signal, onProgress } = {}) => {
       Number(browserConfig.challengeWaitMs ?? 15_000),
       onProgress,
     );
-    await page.waitForTimeout(Number(browserConfig.waitMs ?? 300));
+    await page.waitForTimeout(Number(browserConfig.waitMs ?? 2000));
 
     const title = await page.title();
     const extracted = await page.evaluate(() => ({
@@ -485,7 +485,7 @@ export const screenshotUrl = async (rawUrl, { signal, fullPage = false, onProgre
       Number(browserConfig.challengeWaitMs ?? 15_000),
       onProgress,
     );
-    await page.waitForTimeout(Number(browserConfig.waitMs ?? 300));
+    await page.waitForTimeout(Number(browserConfig.waitMs ?? 2000));
     const buffer = await page.screenshot({ type: "jpeg", quality: 80, fullPage });
     const title = await page.title();
     const text = await page.evaluate(() => document.body?.innerText ?? "");

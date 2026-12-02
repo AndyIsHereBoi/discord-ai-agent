@@ -265,7 +265,7 @@ The bot creates the database, the `── new chat ──` and `── chats ─
         "headless": true,
         "channel": "chromium",
         "timeoutMs": 45000,
-        "waitMs": 300,
+        "waitMs": 2000,
         "challengeWaitMs": 15000,
         "timezone": "America/Chicago"
       }
