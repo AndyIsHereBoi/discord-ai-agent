@@ -96,7 +96,7 @@ const DEFAULT_UA =
 const looksBlocked = (markdown) => {
   const text = String(markdown ?? "");
   if (text.trim().length > 4000) return false;
-  return /(access denied|403 forbidden|request blocked|captcha|verify you are human|enable javascript|unusual traffic|cloudflare ray id|something went wrong on our end|error page \|)/i.test(
+  return /(access denied|403 forbidden|request blocked|captcha|verify you are human|enable javascript|unusual traffic|cloudflare ray id|something went wrong on our end|error page \||pardon our interruption|checking your browser|before you access)/i.test(
     text,
   );
 };
@@ -156,6 +156,7 @@ const browserBrowse = async (rawUrl, { signal } = {}) => {
     timezoneId: browserConfig.timezone ?? "America/Chicago",
     colorScheme: "light",
     javaScriptEnabled: true,
+    serviceWorkers: "block",
     extraHTTPHeaders: { "accept-language": settings.acceptLanguage ?? "en-US,en;q=0.9" },
   });
 
@@ -166,6 +167,13 @@ const browserBrowse = async (rawUrl, { signal } = {}) => {
   const closeOnAbort = () => context.close().catch(() => {});
   signal?.addEventListener("abort", closeOnAbort, { once: true });
   try {
+    await context.route("**/*", (route) => {
+      const type = route.request().resourceType();
+      if (type === "image" || type === "media" || type === "font") {
+        return route.abort();
+      }
+      return route.continue();
+    });
     await context.addInitScript(STEALTH_SCRIPT);
       const page = await context.newPage();
     page.setDefaultTimeout(Number(browserConfig.timeoutMs ?? 30_000));
@@ -186,21 +194,18 @@ const browserBrowse = async (rawUrl, { signal } = {}) => {
     await page.waitForTimeout(Number(browserConfig.waitMs ?? 300));
 
     const title = await page.title();
-    const extracted = await page.evaluate(() => {
-      const clone = document.body ? document.body.cloneNode(true) : null;
-      if (!clone) return { html: "", text: "" };
-      clone
-        .querySelectorAll(
-          "script,style,noscript,svg,iframe,template,form,nav,footer,header,aside,button,[role=dialog],[aria-modal=true]",
-        )
-        .forEach((element) => element.remove());
-      return {
-        html: clone.innerHTML.slice(0, 1_500_000),
-        text: (document.body.innerText || "").slice(0, 60_000),
-      };
-    });
+    const extracted = await page.evaluate(() => ({
+      html: document.body ? document.body.innerHTML.slice(0, 1_000_000) : "",
+      text: document.body ? (document.body.innerText || "").slice(0, 60_000) : "",
+    }));
 
-    let markdown = turndown.turndown(extracted.html).replace(/\n{3,}/g, "\n\n").trim();
+    const cleanedHtml = extracted.html
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(
+        /<(script|style|noscript|svg|iframe|template|form|nav|footer|header|aside|button)[^>]*>[\s\S]*?<\/\1>/gi,
+        " ",
+      );
+    let markdown = turndown.turndown(cleanedHtml).replace(/\n{3,}/g, "\n\n").trim();
     if (markdown.length < 200) markdown = extracted.text.trim();
     if (!markdown) throw new Error("browser returned no readable content");
     if (looksBlocked(markdown)) throw new Error("browser hit a bot challenge page");
@@ -387,6 +392,14 @@ export const browseUrl = async (rawUrl, { signal } = {}) => {
     } catch (error) {
       errors.push(`${provider}: ${error.message}`);
       console.warn(`[browse] ${provider} failed for ${rawUrl}: ${error.message}`);
+      if (provider === "browser" && /target crashed|crash|target closed/i.test(error.message)) {
+        try {
+          return await fetcher(rawUrl, { signal });
+        } catch (retryError) {
+          errors.push(`browser retry: ${retryError.message}`);
+          console.warn(`[browse] browser retry failed for ${rawUrl}: ${retryError.message}`);
+        }
+      }
     }
   }
 
