@@ -261,6 +261,7 @@ The bot creates the database, the `── new chat ──` and `── chats ─
       "maxRedirects": 5,
       "browser": {
         "headless": true,
+        "channel": "chromium",
         "timeoutMs": 45000,
         "waitMs": 300,
         "timezone": "America/Chicago"

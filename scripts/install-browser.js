@@ -8,7 +8,7 @@ const tmpDir = path.join(home, "tmp");
 fs.mkdirSync(tmpDir, { recursive: true });
 
 const command = process.platform === "win32" ? "npx.cmd" : "npx";
-const result = spawnSync(command, ["playwright", "install", "chromium-headless-shell"], {
+const result = spawnSync(command, ["playwright", "install", "chromium"], {
   stdio: "inherit",
   shell: true,
   env: {
@@ -21,7 +21,7 @@ const result = spawnSync(command, ["playwright", "install", "chromium-headless-s
 
 if (result.status !== 0) {
   console.warn(
-    "[browser] Chromium headless-shell install failed; the bot will continue and fall back to other browse providers.",
+    "[browser] Chromium install failed; the bot will continue and fall back to other browse providers.",
   );
 } else {
   const check = spawnSync(process.execPath, [path.join(process.cwd(), "scripts", "check-browser.js")], {

@@ -109,6 +109,7 @@ const getBrowser = async () => {
     browserPromise = chromium
       .launch({
         headless: browserConfig.headless !== false,
+        channel: browserConfig.channel || undefined,
         executablePath: browserConfig.executablePath || process.env.BROWSER_EXECUTABLE_PATH || undefined,
         args: [
           "--disable-blink-features=AutomationControlled",
@@ -172,6 +173,16 @@ const browserBrowse = async (rawUrl, { signal } = {}) => {
       if (type === "image" || type === "media" || type === "font") {
         return route.abort();
       }
+      try {
+        const host = new URL(route.request().url()).hostname;
+        if (
+          /(^|\.)(doubleclick\.net|googlesyndication\.com|googleadservices\.com|adnxs\.com|criteo\.com|taboola\.com|outbrain\.com|scorecardresearch\.com|quantserve\.com)$/.test(
+            host,
+          )
+        ) {
+          return route.abort();
+        }
+      } catch {}
       return route.continue();
     });
     await context.addInitScript(STEALTH_SCRIPT);
