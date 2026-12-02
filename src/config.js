@@ -202,8 +202,8 @@ export const formatMoney = (value, currency = "USD") =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,
-    minimumFractionDigits: value < 0.01 ? 4 : 2,
-    maximumFractionDigits: value < 0.01 ? 4 : 2,
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4,
   }).format(Number.isFinite(value) ? value : 0);
 
 export const toolsConfig = (config = readModels()) => config.tools ?? {};

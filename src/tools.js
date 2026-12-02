@@ -4,7 +4,7 @@ import TurndownService from "turndown";
 import { chromium } from "playwright-extra";
 import StealthPlugin from "puppeteer-extra-plugin-stealth";
 import { toolsConfig } from "./config.js";
-import { recordApiUsage } from "./db.js";
+import { getSetting, recordApiUsage, setSetting } from "./db.js";
 import { truncate } from "./util.js";
 
 chromium.use(StealthPlugin());
@@ -396,6 +396,13 @@ const braveQuota = {
   probe: false,
 };
 
+try {
+  const stored = getSetting("brave_quota");
+  if (stored) Object.assign(braveQuota, JSON.parse(stored));
+} catch {
+  // Ignore malformed persisted quota data.
+}
+
 const headerNumbers = (headers, name) =>
   (headers.get(name) ?? "")
     .split(",")
@@ -423,6 +430,7 @@ const captureBraveHeaders = (headers, status) => {
     monthlyRemaining: remaining[index] ?? braveQuota.monthlyRemaining,
     monthlyResetSeconds: reset[index] ?? braveQuota.monthlyResetSeconds,
   });
+  setSetting("brave_quota", JSON.stringify(braveQuota));
 };
 
 export const getBraveQuota = () => ({ ...braveQuota });

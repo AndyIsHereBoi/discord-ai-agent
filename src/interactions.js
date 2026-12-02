@@ -27,6 +27,7 @@ import {
   getConversationByChannel,
   getMessageByDiscordId,
   getMessageCount,
+  getModelSpendSince,
   getPrecedingUserMessage,
   getSetting,
   isLatestAssistantMessage,
@@ -53,7 +54,7 @@ import {
 } from "./settings.js";
 import { createChatForCommand, retryAssistantResponse } from "./chat.js";
 import { refreshInfo, refreshCreateChatPanel, refreshSettingsPanel, updateChatPanel } from "./layout.js";
-import { browseUrl, getSearchStatus, refreshBraveQuota, webSearch } from "./tools.js";
+import { browseUrl, getBraveQuota, getSearchStatus, webSearch } from "./tools.js";
 import { stopTask } from "./tasks.js";
 import { chunkMarkdown, suppressEmbeds, truncate } from "./util.js";
 
@@ -600,82 +601,112 @@ const handleLimitsCommand = async (interaction) => {
 
   await interaction.deferReply().catch(() => {});
   try {
-    const quota = await refreshBraveQuota();
+    const quota = getBraveQuota();
     const status = getSearchStatus();
-    const monthly =
-      quota.monthlyLimit == null
-        ? "Not reported by Brave"
-        : quota.monthlyLimit === 0
-          ? "No fixed monthly cap (pay-as-you-go)"
-          : `${quota.monthlyRemaining ?? "?"} / ${quota.monthlyLimit} remaining (${
-              quota.monthlyRemaining != null ? quota.monthlyLimit - quota.monthlyRemaining : "?"
-            } used)`;
-    const reset =
-      quota.monthlyResetSeconds != null
-        ? `<t:${Math.floor(Date.now() / 1000) + quota.monthlyResetSeconds}:R>`
-        : "Unknown";
 
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
     const botSearches = countApiUsageSince("brave", "search", monthStart.toISOString());
     const credit = Number(settings.monthlyCreditUsd ?? 5);
     const pricePerThousand = Number(settings.costPerThousandUsd ?? 5);
     const perSearch = pricePerThousand / 1000;
-    const estimatedSpend = botSearches * perSearch;
-    const estimatedCreditLeft = Math.max(0, credit - estimatedSpend);
+    const estimatedCreditLeft = Math.max(0, credit - botSearches * perSearch);
     const estimatedLimit = perSearch > 0 ? Math.floor(credit / perSearch) : null;
+    const oneMonthAgo = new Date(now);
+    oneMonthAgo.setUTCMonth(oneMonthAgo.getUTCMonth() - 1);
 
-    const embed = new EmbedBuilder()
-      .setTitle("Brave Search API limits")
-      .setURL("https://api-dashboard.search.brave.com/")
-      .setDescription(
-        status.exhausted
-          ? "Brave is currently reporting the spending limit as exhausted (HTTP 402)."
-          : quota.monthlyLimit === 0
-            ? "Brave reports no fixed monthly request cap for this key (pay-as-you-go). The API does not expose balance or spend-cap remaining; local bot estimates are shown below."
-            : "Quota comes from Brave's response headers for the configured API key.",
-      )
-      .addFields(
-        { name: "Brave monthly quota", value: monthly, inline: false },
-        { name: "Brave window reset", value: reset, inline: true },
-        {
-          name: "Bot-recorded searches",
-          value: `${botSearches}${estimatedLimit != null ? ` / ~${estimatedLimit}` : ""} (UTC month)`,
-          inline: true,
-        },
-        {
-          name: "Estimated bot spend",
-          value: formatMoney(estimatedSpend),
-          inline: true,
-        },
-        {
-          name: "Estimated credit left",
-          value: formatMoney(estimatedCreditLeft),
-          inline: true,
-        },
-        {
-          name: "Local month reset",
-          value: `<t:${Math.floor(nextMonth.getTime() / 1000)}:R>`,
-          inline: true,
-        },
-        {
-          name: "Last response",
-          value: quota.status ? `HTTP ${quota.status}` : "Unknown",
-          inline: true,
-        },
-        {
-          name: "Dashboard",
-          value: "[Brave API dashboard](https://api-dashboard.search.brave.com/)",
-          inline: false,
-        },
-      )
-      .setFooter({
-        text: "Local estimates count only this bot's successful searches, not other apps using the key. A stale check may use one probe request.",
-      })
+    const nextMonthReset = Math.floor(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1) / 1000,
+    );
+    const reset = `<t:${nextMonthReset}:F>`;
+
+    const braveFields = [];
+    if (quota.monthlyLimit != null && quota.monthlyLimit > 0) {
+      braveFields.push({
+        name: "Brave monthly quota",
+        value: `${quota.monthlyRemaining ?? "?"} / ${quota.monthlyLimit} remaining (${
+          quota.monthlyRemaining != null ? quota.monthlyLimit - quota.monthlyRemaining : "?"
+        } used)`,
+        inline: false,
+      });
+    }
+    braveFields.push(
+      { name: "Brave window reset", value: reset, inline: true },
+      {
+        name: "Bot-recorded searches",
+        value: `${botSearches}${estimatedLimit != null ? ` / ~${estimatedLimit}` : ""} (UTC month)`,
+        inline: true,
+      },
+      {
+        name: "Estimated credit left",
+        value: formatMoney(estimatedCreditLeft),
+        inline: true,
+      },
+    );
+
+    const content = [
+      "**Brave Search** — this count covers only searches made by this bot; the Brave dashboard is authoritative.",
+      status.exhausted ? "⚠️ Brave reports the spending limit as exhausted (HTTP 402)." : "",
+      "**AI spend** — estimates from this bot's stored per-message costs, split by peak/off-peak; not billed amounts.",
+      "`/limits` uses headers captured from real searches and never makes a probe request.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const braveEmbed = new EmbedBuilder()
+      .setTitle("Brave Search limits")
+      .addFields(braveFields)
       .setColor(status.exhausted ? 0xe74c3c : 0x3498db);
 
-    await interaction.editReply({ embeds: [embed] });
+    const spendByModel = new Map();
+    for (const row of getModelSpendSince(oneMonthAgo.toISOString())) {
+      const key = `${row.providerId}/${row.modelId}`;
+      const entry = spendByModel.get(key) ?? { cost: 0, peak: 0, offPeak: 0, responses: 0 };
+      entry.cost += row.cost;
+      entry.responses += row.responses;
+      if (row.priceWindow) entry.peak += row.cost;
+      else entry.offPeak += row.cost;
+      spendByModel.set(key, entry);
+    }
+    const models = listModels();
+    const byProvider = new Map();
+    for (const model of models) {
+      if (!byProvider.has(model.providerId)) {
+        byProvider.set(model.providerId, { label: model.providerLabel, models: [] });
+      }
+      byProvider.get(model.providerId).models.push(model);
+    }
+
+    const tree = [];
+    for (const [providerId, provider] of byProvider) {
+      tree.push(`**${provider.label}**`);
+      provider.models.forEach((model, index) => {
+        const lastModel = index === provider.models.length - 1;
+        const branch = lastModel ? "└─" : "├─";
+        const child = lastModel ? "   " : "│  ";
+        const pricing = model.pricing ?? {};
+        const currency = pricing.currency ?? "USD";
+        const spend = spendByModel.get(`${providerId}/${model.modelId}`);
+        tree.push(`${branch} **${model.label}**`);
+        tree.push(
+          `${child}├─ Spend since <t:${Math.floor(oneMonthAgo.getTime() / 1000)}:D>: ${formatMoney(
+            spend?.cost ?? 0,
+            currency,
+          )}`,
+        );
+        tree.push(`${child}├─ Off-peak: ${formatMoney(spend?.offPeak ?? 0, currency)}`);
+        tree.push(`${child}└─ Peak: ${formatMoney(spend?.peak ?? 0, currency)}`);
+      });
+    }
+
+    const aiEmbed = new EmbedBuilder()
+      .setTitle("AI spend by model")
+      .setDescription(
+        truncate(tree.length > 0 ? tree.join("\n") : "No models configured in `MODELS.json`.", 4000),
+      )
+      .setColor(0x9b59b6);
+
+    await interaction.editReply({ content, embeds: [braveEmbed, aiEmbed] });
   } catch (error) {
     await interaction.editReply({ content: `⚠️ ${error.message}` });
   }

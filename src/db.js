@@ -158,6 +158,15 @@ const statements = {
   countUsageSince: db.prepare(
     "SELECT COUNT(*) AS count FROM api_usage WHERE provider = ? AND kind = ? AND created_at >= ?",
   ),
+  modelSpendSince: db.prepare(`
+    SELECT c.provider_id, c.model_id, m.price_window, SUM(m.cost) AS cost,
+           COUNT(*) AS responses, SUM(m.prompt_tokens) AS prompt_tokens,
+           SUM(m.completion_tokens) AS completion_tokens
+      FROM messages m
+      JOIN conversations c ON c.id = m.conversation_id
+     WHERE m.created_at >= ? AND m.role = 'assistant' AND m.status = 'ok'
+     GROUP BY c.provider_id, c.model_id, m.price_window
+  `),
   searchMessages: db.prepare(`
     SELECT m.id, m.content, m.created_at, c.id AS conversation_id, c.title, c.channel_id,
            snippet(messages_fts, 0, '[', ']', '…', 14) AS snippet
@@ -360,6 +369,17 @@ export const recordApiUsage = (provider, kind = "search") => {
 
 export const countApiUsageSince = (provider, kind, sinceIso) =>
   Number(statements.countUsageSince.get(provider, kind, sinceIso)?.count ?? 0);
+
+export const getModelSpendSince = (sinceIso) =>
+  statements.modelSpendSince.all(sinceIso).map((row) => ({
+    providerId: row.provider_id,
+    modelId: row.model_id,
+    priceWindow: row.price_window ?? null,
+    cost: Number(row.cost ?? 0),
+    responses: Number(row.responses ?? 0),
+    promptTokens: Number(row.prompt_tokens ?? 0),
+    completionTokens: Number(row.completion_tokens ?? 0),
+  }));
 
 export const searchMessages = (query, limit = 10) => {
   const tokens = String(query)

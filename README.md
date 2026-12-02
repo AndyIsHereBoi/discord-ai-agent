@@ -168,9 +168,9 @@ $0.042 spent · A chat about debugging the Discord webhook error
 - Tools can be toggled per chat with `/tools`, and disabled globally from the settings panel.
 - Safety and limits: no cookies, auth headers, or form submission; private/loopback addresses are blocked (SSRF protection); timeouts, redirect caps, and response-size limits apply; `robots.txt` is respected for browsing.
 - If the search provider returns **HTTP 402** (spending limit exhausted), web search is marked unavailable for 15 minutes, the tool is removed from the model's tool list, and the model is told the limit is maxed out. `/web` reports the same. Browsing continues to work.
-- `/limits` reads Brave's `X-RateLimit-Remaining` / `X-RateLimit-Limit` headers to show monthly requests remaining and the reset time. Brave only reports quota when the plan has a monthly cap; pay-as-you-go shows no fixed cap.
+- `/limits` returns two embeds: Brave Search quota/credit, and AI spend since one month ago broken down by peak and off-peak spend per model. Brave only reports quota when the plan has a monthly cap; pay-as-you-go shows no fixed cap.
 - Successful Brave searches are counted locally in SQLite per UTC calendar month. `/limits` uses `monthlyCreditUsd` and `costPerThousandUsd` to estimate bot spend and credit left; other apps using the same key are not counted. The monthly window resets at 00:00 UTC on the 1st.
-- If no recent header data exists, `/limits` makes one minimal probe request (which counts toward quota).
+- `/limits` never makes a Brave request itself; it only uses headers captured from real searches.
 - Tool usage is recorded per message (`tool_calls` and `sources` in SQLite) so `/chat` can show what was used and the reply stays traceable.
 - The search provider is configurable (`brave`, `tavily`, or `serper`) in `MODELS.json`; the key comes from `.env`. If no key is set, `web_search` is unavailable and models are told so.
 
@@ -193,7 +193,7 @@ $0.042 spent · A chat about debugging the Discord webhook error
 | `/web <query>` | Force a web search in the current chat and show results with links. |
 | `/browse <url>` | Fetch a URL in the current chat and return its markdown content. |
 | `/tools` | Show or toggle web search and browsing for the current chat. |
-| `/limits` | Show Brave Search monthly quota, reset, and per-second rate limit from response headers. |
+| `/limits` | Two embeds: Brave Search quota/credit and AI spend/pricing by model. |
 | `/personality` | `list`, `use <name>`, `default <name>`, `add` (modal), `remove <name>`. |
 | `/chat` | Current chat info: model, message count, token totals, exact cost, description, and link. |
 | `/new` | Start a new chat (useful if `#create-chat` is missing). |
