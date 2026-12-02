@@ -1,0 +1,72 @@
+{
+  "defaultModel": "deepseek/deepseek-flash",
+  "tools": {
+    "webSearch": {
+      "provider": "brave",
+      "apiKeyEnv": "BRAVE_SEARCH_API_KEY",
+      "maxResults": 5,
+      "timeoutMs": 8000,
+      "monthlyCreditUsd": 5,
+      "costPerThousandUsd": 5
+    },
+    "browse": {
+      "enabled": true,
+      "providers": ["browser", "native", "jina"],
+      "timeoutMs": 15000,
+      "maxBytes": 2000000,
+      "maxRedirects": 5,
+      "browser": {
+        "headless": true,
+        "timeoutMs": 45000,
+        "waitMs": 1200,
+        "timezone": "America/Chicago"
+      }
+    }
+  },
+  "providers": {
+    "deepseek": {
+      "label": "DeepSeek",
+      "baseUrl": "https://api.deepseek.com",
+      "apiKeyEnv": "DEEPSEEK_API_KEY",
+      "models": {
+        "deepseek-flash": {
+          "label": "DeepSeek-V4.1-Flash-1017",
+          "contextWindow": 131072,
+          "maxOutput": 8192,
+          "vision": true,
+          "tools": ["web_search", "browse"],
+          "pricing": {
+            "currency": "USD",
+            "unit": "per_1m_tokens",
+            "input": 0.15,
+            "output": 0.6,
+            "cacheRead": 0.003,
+            "cacheWrite": null,
+            "windows": [
+              {
+                "label": "Peak",
+                "days": ["mon", "tue", "wed", "thu", "fri"],
+                "start": "01:00",
+                "end": "04:00",
+                "timezone": "UTC",
+                "input": 0.3,
+                "output": 1.2,
+                "cacheRead": 0.006
+              },
+              {
+                "label": "Peak",
+                "days": ["mon", "tue", "wed", "thu", "fri"],
+                "start": "06:00",
+                "end": "10:00",
+                "timezone": "UTC",
+                "input": 0.3,
+                "output": 1.2,
+                "cacheRead": 0.006
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
