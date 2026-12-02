@@ -37,3 +37,7 @@ if (result.status !== 0) {
     console.warn("[browser] Chromium launch check failed; browse will use fallback providers.");
   }
 }
+
+spawnSync(process.execPath, [path.join(process.cwd(), "scripts", "install-fonts.js")], {
+  stdio: "inherit",
+});

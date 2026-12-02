@@ -3,7 +3,14 @@ import { chromium } from "playwright";
 try {
   const browser = await chromium.launch({
     headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    channel: "chromium",
+    args: [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--enable-unsafe-swiftshader",
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+    ],
   });
   console.log("[browser] Chromium launch OK");
   await browser.close();

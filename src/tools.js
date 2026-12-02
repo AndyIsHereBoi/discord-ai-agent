@@ -1,5 +1,6 @@
 import dns from "node:dns/promises";
 import net from "node:net";
+import os from "node:os";
 import TurndownService from "turndown";
 import { chromium } from "playwright-extra";
 import StealthPlugin from "puppeteer-extra-plugin-stealth";
@@ -7,7 +8,22 @@ import { toolsConfig } from "./config.js";
 import { getSetting, recordApiUsage, setSetting } from "./db.js";
 import { truncate } from "./util.js";
 
-chromium.use(StealthPlugin());
+const stealth = StealthPlugin();
+// Keep the profile consistent with the Linux host instead of spoofing
+// Windows/4-cores in the page realm while workers see Linux/real cores.
+for (const evasion of ["navigator.hardwareConcurrency", "webgl.vendor", "user-agent-override"]) {
+  stealth.enabledEvasions.delete(evasion);
+}
+chromium.use(stealth);
+
+const platformToken =
+  process.platform === "win32"
+    ? "Windows NT 10.0; Win64; x64"
+    : process.platform === "darwin"
+      ? "Macintosh; Intel Mac OS X 10_15_7"
+      : `X11; Linux ${os.arch() === "arm64" ? "aarch64" : "x86_64"}`;
+
+const DEFAULT_UA = `Mozilla/5.0 (${platformToken}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36`;
 
 const turndown = new TurndownService({
   headingStyle: "atx",
@@ -90,9 +106,6 @@ const readBodyLimited = async (response, maxBytes) => {
 const withTimeout = (signal, ms) =>
   signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
 
-const DEFAULT_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
-
 const looksBlocked = (markdown) => {
   const text = String(markdown ?? "");
   if (text.trim().length > 4000) return false;
@@ -145,7 +158,12 @@ const getBrowser = async () => {
           "--no-sandbox",
           "--lang=en-US",
           ...(process.platform === "linux"
-            ? ["--disable-setuid-sandbox", "--disable-gpu"]
+            ? [
+                "--disable-setuid-sandbox",
+                "--enable-unsafe-swiftshader",
+                "--use-gl=angle",
+                "--use-angle=swiftshader",
+              ]
             : []),
         ],
       })
