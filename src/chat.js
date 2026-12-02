@@ -302,6 +302,7 @@ const processTurn = async ({ message, conversation, content, images }) => {
       signal: controller.signal,
       onToolStart: async ({ id, name, args }) => spinner?.addTool(id, name, args),
       onToolEnd: async ({ id, success }) => spinner?.endTool(id, success),
+      onToolProgress: async ({ id, status }) => spinner?.setToolProgress(id, status),
     });
     agentPromise.catch(() => {});
 

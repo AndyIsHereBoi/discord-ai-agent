@@ -252,6 +252,7 @@ export async function runAgent({
   onToolUse = () => {},
   onToolStart = () => {},
   onToolEnd = () => {},
+  onToolProgress = () => {},
   signal = null,
 }) {
   const info = getModelInfo(providerId, modelId);
@@ -341,7 +342,9 @@ export async function runAgent({
       let toolResult;
       let success = true;
       try {
-        toolResult = await executeTool(call.name, args, signal);
+        toolResult = await executeTool(call.name, args, signal, (status) =>
+          onToolProgress({ id: call.id, name: call.name, status }),
+        );
       } catch (error) {
         success = false;
         toolResult = {

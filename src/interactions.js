@@ -472,7 +472,14 @@ const handleBrowseCommand = async (interaction) => {
   const url = interaction.options.getString("url", true);
   await interaction.deferReply().catch(() => {});
   try {
-    const page = await browseUrl(url);
+    await interaction.editReply("Rendering page…");
+    const page = await browseUrl(url, {
+      onProgress: (status) => {
+        if (status === "challenge") {
+          interaction.editReply("〰️ Waiting for browser check…").catch(() => {});
+        }
+      },
+    });
     const body = `🌐 **${truncate(page.title, 200)}**\n${page.url}\n-# fetched via ${page.provider}\n\n${page.markdown}${
       page.truncated ? "\n\n_(truncated)_" : ""
     }`;
@@ -491,7 +498,15 @@ const handleScreenshotCommand = async (interaction) => {
   const fullPage = interaction.options.getBoolean("full_page") ?? false;
   await interaction.deferReply().catch(() => {});
   try {
-    const shot = await screenshotUrl(url, { fullPage });
+    await interaction.editReply("Rendering page…");
+    const shot = await screenshotUrl(url, {
+      fullPage,
+      onProgress: (status) => {
+        if (status === "challenge") {
+          interaction.editReply("〰️ Waiting for browser check…").catch(() => {});
+        }
+      },
+    });
     const notes = [`${shot.blocked ? "⚠️ Bot challenge page" : "Rendered"} — ${shot.url}`];
     await interaction.editReply({
       content: notes.join("\n"),

@@ -104,11 +104,12 @@ const looksBlocked = (markdown) => {
 const CHALLENGE_TEXT =
   /(checking your browser|pardon our interruption|verify you are human|just a moment|enable javascript and cookies)/i;
 
-const waitForChallengeResolution = async (page, timeoutMs = 15_000) => {
+const waitForChallengeResolution = async (page, timeoutMs = 15_000, onProgress = null) => {
   const readText = () =>
     page.evaluate(() => document.body?.innerText?.slice(0, 2000) ?? "").catch(() => null);
   const initial = await readText();
   if (initial == null || !CHALLENGE_TEXT.test(initial)) return;
+  onProgress?.("challenge");
   await page
     .waitForFunction(
       () =>
@@ -125,6 +126,7 @@ const waitForChallengeResolution = async (page, timeoutMs = 15_000) => {
     )
     .catch(() => {});
   await page.waitForTimeout(400);
+  onProgress?.("resolved");
 };
 
 let browserPromise = null;
@@ -169,7 +171,7 @@ const STEALTH_SCRIPT = `
   }
 `;
 
-const browserBrowse = async (rawUrl, { signal } = {}) => {
+const browserBrowse = async (rawUrl, { signal, onProgress } = {}) => {
   const settings = toolsConfig().browse ?? {};
   const browserConfig = settings.browser ?? {};
   const url = await assertPublicUrl(rawUrl);
@@ -231,6 +233,7 @@ const browserBrowse = async (rawUrl, { signal } = {}) => {
     await waitForChallengeResolution(
       page,
       Number(browserConfig.challengeWaitMs ?? 15_000),
+      onProgress,
     );
     await page.waitForTimeout(Number(browserConfig.waitMs ?? 300));
 
@@ -328,7 +331,7 @@ const nativeBrowse = async (rawUrl, { signal } = {}) => {
   };
 };
 
-export const screenshotUrl = async (rawUrl, { signal, fullPage = false } = {}) => {
+export const screenshotUrl = async (rawUrl, { signal, fullPage = false, onProgress } = {}) => {
   const settings = toolsConfig().browse ?? {};
   const browserConfig = settings.browser ?? {};
   const url = await assertPublicUrl(rawUrl);
@@ -366,6 +369,7 @@ export const screenshotUrl = async (rawUrl, { signal, fullPage = false } = {}) =
     await waitForChallengeResolution(
       page,
       Number(browserConfig.challengeWaitMs ?? 15_000),
+      onProgress,
     );
     await page.waitForTimeout(Number(browserConfig.waitMs ?? 300));
     const buffer = await page.screenshot({ type: "jpeg", quality: 80, fullPage });
@@ -469,7 +473,7 @@ const BROWSE_PROVIDERS = {
   firecrawl: firecrawlBrowse,
 };
 
-export const browseUrl = async (rawUrl, { signal } = {}) => {
+export const browseUrl = async (rawUrl, { signal, onProgress } = {}) => {
   const settings = toolsConfig().browse ?? {};
   const providers = Array.isArray(settings.providers) && settings.providers.length > 0
     ? settings.providers
@@ -483,13 +487,13 @@ export const browseUrl = async (rawUrl, { signal } = {}) => {
       continue;
     }
     try {
-      return await fetcher(rawUrl, { signal });
+      return await fetcher(rawUrl, { signal, onProgress });
     } catch (error) {
       errors.push(`${provider}: ${error.message}`);
       console.warn(`[browse] ${provider} failed for ${rawUrl}: ${error.message}`);
       if (provider === "browser" && /target crashed|crash|target closed/i.test(error.message)) {
         try {
-          return await fetcher(rawUrl, { signal });
+          return await fetcher(rawUrl, { signal, onProgress });
         } catch (retryError) {
           errors.push(`browser retry: ${retryError.message}`);
           console.warn(`[browse] browser retry failed for ${rawUrl}: ${retryError.message}`);
@@ -757,7 +761,7 @@ export const toolDefinitions = () => {
   return definitions;
 };
 
-const executeToolInner = async (name, args = {}, signal = null) => {
+const executeToolInner = async (name, args = {}, signal = null, onProgress = null) => {
   if (name === "web_search") {
     const result = await webSearch(String(args.query ?? "").trim(), { signal });
     return {
@@ -767,7 +771,7 @@ const executeToolInner = async (name, args = {}, signal = null) => {
     };
   }
   if (name === "browse") {
-    const result = await browseUrl(String(args.url ?? "").trim(), { signal });
+    const result = await browseUrl(String(args.url ?? "").trim(), { signal, onProgress });
     return {
       content: `Page: ${result.title}\nURL: ${result.url}\nFetched via: ${result.provider}\n\n${result.markdown}`,
       sources: [{ title: result.title, url: result.url }],
@@ -780,8 +784,8 @@ const executeToolInner = async (name, args = {}, signal = null) => {
 // Serialize all tool executions: only one search/browse can run at a time.
 let toolQueue = Promise.resolve();
 
-export const executeTool = (name, args = {}, signal = null) => {
-  const run = toolQueue.then(() => executeToolInner(name, args, signal));
+export const executeTool = (name, args = {}, signal = null, onProgress = null) => {
+  const run = toolQueue.then(() => executeToolInner(name, args, signal, onProgress));
   toolQueue = run.catch(() => {});
   return run;
 };

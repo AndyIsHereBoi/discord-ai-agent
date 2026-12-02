@@ -31,7 +31,7 @@ export const attachSpinner = async (message, channelId) => {
   let spinnerEdit = Promise.resolve();
   let timer = null;
 
-  const stateIcon = { running: "⏳", ok: "✅", fail: "❌" };
+  const stateIcon = { running: "⏳", waiting: "〰️", ok: "✅", fail: "❌" };
   const iconFor = (name) => (name === "web_search" ? "🔍" : name === "browse" ? "🌐" : "🔧");
   const labelFor = (name, args = {}) => {
     if (name === "web_search") return `Search: ${args.query ?? ""}`;
@@ -110,6 +110,12 @@ export const attachSpinner = async (message, channelId) => {
       const entry = byId.get(id);
       if (!entry) return;
       entry.state = success ? "ok" : "fail";
+      refresh();
+    },
+    setToolProgress(id, status) {
+      const entry = byId.get(id);
+      if (!entry) return;
+      entry.state = status === "challenge" ? "waiting" : "running";
       refresh();
     },
     toolSummary() {
