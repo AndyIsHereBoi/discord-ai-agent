@@ -30,6 +30,7 @@ const COMMANDS = [
   ["/chat", "Current chat info, tokens, and spend"],
   ["/web <query>", "Search the web"],
   ["/browse <url>", "Fetch a page as markdown"],
+  ["/screenshot <url>", "Render a page and attach a screenshot"],
   ["/tools", "Toggle web tools for this chat"],
   ["/limits", "Check Brave search quota and rate limits"],
   ["/personality", "List, add, remove, or select personalities"],

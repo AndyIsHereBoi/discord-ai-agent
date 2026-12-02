@@ -70,6 +70,15 @@ export const commandDefinitions = [
       option.setName("url").setDescription("http(s) URL").setRequired(true).setMaxLength(1000),
     ),
   new SlashCommandBuilder()
+    .setName("screenshot")
+    .setDescription("Render a page in headless Chromium and attach a screenshot")
+    .addStringOption((option) =>
+      option.setName("url").setDescription("http(s) URL").setRequired(true).setMaxLength(1000),
+    )
+    .addBooleanOption((option) =>
+      option.setName("full_page").setDescription("Capture the entire page"),
+    ),
+  new SlashCommandBuilder()
     .setName("personality")
     .setDescription("Manage personalities (personalities.json)")
     .addSubcommand((sub) => sub.setName("list").setDescription("List personalities"))

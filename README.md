@@ -192,6 +192,7 @@ $0.042 spent · A chat about debugging the Discord webhook error
 | `/pricing edit <provider> <model>` | Open a modal to edit prices or peak windows; writes back to `MODELS.json`. |
 | `/web <query>` | Force a web search in the current chat and show results with links. |
 | `/browse <url>` | Fetch a URL in the current chat and return its markdown content. |
+| `/screenshot <url>` | Render a URL in headless Chromium and attach a screenshot; `full_page` captures the whole page. |
 | `/tools` | Show or toggle web search and browsing for the current chat. |
 | `/limits` | Two embeds: Brave Search quota/credit and AI spend/pricing by model. |
 | `/personality` | `list`, `use <name>`, `default <name>`, `add` (modal), `remove <name>`. |

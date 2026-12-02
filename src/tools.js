@@ -298,6 +298,56 @@ const nativeBrowse = async (rawUrl, { signal } = {}) => {
   };
 };
 
+export const screenshotUrl = async (rawUrl, { signal, fullPage = false } = {}) => {
+  const settings = toolsConfig().browse ?? {};
+  const browserConfig = settings.browser ?? {};
+  const url = await assertPublicUrl(rawUrl);
+  const browser = await getBrowser();
+  const context = await browser.newContext({
+    userAgent: settings.userAgent ?? DEFAULT_UA,
+    viewport: { width: 1366, height: 768 },
+    screen: { width: 1366, height: 768 },
+    deviceScaleFactor: 1,
+    locale: "en-US",
+    timezoneId: browserConfig.timezone ?? "America/Chicago",
+    colorScheme: "light",
+    serviceWorkers: "block",
+  });
+
+  try {
+    await context.route("**/*", (route) => {
+      const type = route.request().resourceType();
+      if (type === "media" || type === "font") return route.abort();
+      return route.continue();
+    });
+    await context.addInitScript(STEALTH_SCRIPT);
+    const page = await context.newPage();
+    page.setDefaultTimeout(Number(browserConfig.timeoutMs ?? 30_000));
+    await page.goto(url.toString(), {
+      waitUntil: "domcontentloaded",
+      timeout: Number(browserConfig.timeoutMs ?? 45_000),
+    });
+    await page
+      .waitForFunction(() => (document.body?.innerText?.trim().length ?? 0) > 20, {
+        timeout: 8_000,
+        polling: 100,
+      })
+      .catch(() => {});
+    await page.waitForTimeout(Number(browserConfig.waitMs ?? 300));
+    const buffer = await page.screenshot({ type: "jpeg", quality: 80, fullPage });
+    const title = await page.title();
+    const text = await page.evaluate(() => document.body?.innerText ?? "");
+    return {
+      buffer,
+      title: title || url.hostname,
+      url: page.url() || url.toString(),
+      blocked: looksBlocked(text),
+    };
+  } finally {
+    await context.close().catch(() => {});
+  }
+};
+
 const jinaBrowse = async (rawUrl, { signal } = {}) => {
   const url = await assertPublicUrl(rawUrl);
   const key = process.env.JINA_API_KEY?.trim();

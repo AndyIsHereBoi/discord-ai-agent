@@ -54,7 +54,7 @@ import {
 } from "./settings.js";
 import { createChatForCommand, retryAssistantResponse } from "./chat.js";
 import { refreshInfo, refreshCreateChatPanel, refreshSettingsPanel, updateChatPanel } from "./layout.js";
-import { browseUrl, getBraveQuota, getSearchStatus, webSearch } from "./tools.js";
+import { browseUrl, getBraveQuota, getSearchStatus, screenshotUrl, webSearch } from "./tools.js";
 import { stopTask } from "./tasks.js";
 import { chunkMarkdown, suppressEmbeds, truncate } from "./util.js";
 
@@ -486,6 +486,22 @@ const handleBrowseCommand = async (interaction) => {
   }
 };
 
+const handleScreenshotCommand = async (interaction) => {
+  const url = interaction.options.getString("url", true);
+  const fullPage = interaction.options.getBoolean("full_page") ?? false;
+  await interaction.deferReply().catch(() => {});
+  try {
+    const shot = await screenshotUrl(url, { fullPage });
+    const notes = [`${shot.blocked ? "⚠️ Bot challenge page" : "Rendered"} — ${shot.url}`];
+    await interaction.editReply({
+      content: notes.join("\n"),
+      files: [{ attachment: shot.buffer, name: "page.jpg" }],
+    });
+  } catch (error) {
+    await interaction.editReply({ content: `⚠️ ${error.message}` });
+  }
+};
+
 const handlePersonalityCommand = async (interaction) => {
   const subcommand = interaction.options.getSubcommand();
 
@@ -761,6 +777,9 @@ const handleCommand = async (interaction) => {
       break;
     case "browse":
       await handleBrowseCommand(interaction);
+      break;
+    case "screenshot":
+      await handleScreenshotCommand(interaction);
       break;
     case "tools":
       await handleToolsCommand(interaction);
