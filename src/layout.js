@@ -19,6 +19,7 @@ export const NAMES = {
   chatsCategory: "── chats ──",
   createChat: "create-chat",
   settings: "agent-settings",
+  failedWeb: "failed-web",
 };
 
 const COMMANDS = [
@@ -301,12 +302,18 @@ export const ensureLayout = async (guild) => {
     NAMES.settings,
     "Agent settings. Edit the system prompt and default model here.",
   );
+  const failedWebChannel = await ensureTopLevelText(
+    guild,
+    NAMES.failedWeb,
+    "Browser challenge pages and failed fetches.",
+  );
   const newChatCategory = await ensureCategory(guild, NAMES.newChatCategory);
   const chatsCategory = await ensureCategory(guild, NAMES.chatsCategory);
   const createChatChannel = await ensureCreateChatChannel(guild, newChatCategory);
 
   setSetting("channel:info", infoChannel.id);
   setSetting("channel:settings", settingsChannel.id);
+  setSetting("channel:failed-web", failedWebChannel.id);
   setSetting("category:new-chat", newChatCategory.id);
   setSetting("category:chats", chatsCategory.id);
   setSetting("channel:create-chat", createChatChannel.id);
@@ -317,6 +324,7 @@ export const ensureLayout = async (guild) => {
       { channel: newChatCategory.id, position: 1 },
       { channel: chatsCategory.id, position: 2 },
       { channel: settingsChannel.id, position: 3 },
+      { channel: failedWebChannel.id, position: 4 },
     ])
     .catch((error) => console.warn(`[positions] ${error.message}`));
 
@@ -329,7 +337,7 @@ export const ensureLayout = async (guild) => {
   await refreshSettingsPanel(settingsChannel);
   await refreshCreateChatPanel(createChatChannel);
 
-  return { infoChannel, settingsChannel, newChatCategory, chatsCategory, createChatChannel };
+  return { infoChannel, settingsChannel, failedWebChannel, newChatCategory, chatsCategory, createChatChannel };
 };
 
 export const refreshInfo = async (guild) => {

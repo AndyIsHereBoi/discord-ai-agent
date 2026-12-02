@@ -282,7 +282,7 @@ const STEALTH_SCRIPT = `
   })();
 `;
 
-const browserBrowse = async (rawUrl, { signal, onProgress } = {}) => {
+const browserBrowse = async (rawUrl, { signal, onProgress, onChallenge } = {}) => {
   const settings = toolsConfig().browse ?? {};
   const browserConfig = settings.browser ?? {};
   const url = await assertPublicUrl(rawUrl);
@@ -369,7 +369,17 @@ const browserBrowse = async (rawUrl, { signal, onProgress } = {}) => {
     let markdown = turndown.turndown(cleanedHtml).replace(/\n{3,}/g, "\n\n").trim();
     if (markdown.length < 200) markdown = extracted.text.trim();
     if (!markdown) throw new Error("browser returned no readable content");
-    if (looksBlocked(markdown)) throw new Error("browser hit a bot challenge page");
+    if (looksBlocked(markdown)) {
+      const screenshot = await page
+        .screenshot({ type: "jpeg", quality: 80 })
+        .catch(() => null);
+      await onChallenge?.({
+        url: page.url() || url.toString(),
+        title: title || url.hostname,
+        screenshot,
+      });
+      throw new Error("browser hit a bot challenge page");
+    }
 
     return {
       url: page.url() || url.toString(),
@@ -597,7 +607,7 @@ const BROWSE_PROVIDERS = {
   firecrawl: firecrawlBrowse,
 };
 
-export const browseUrl = async (rawUrl, { signal, onProgress } = {}) => {
+export const browseUrl = async (rawUrl, { signal, onProgress, onChallenge } = {}) => {
   const settings = toolsConfig().browse ?? {};
   const providers = Array.isArray(settings.providers) && settings.providers.length > 0
     ? settings.providers
@@ -611,13 +621,13 @@ export const browseUrl = async (rawUrl, { signal, onProgress } = {}) => {
       continue;
     }
     try {
-      return await fetcher(rawUrl, { signal, onProgress });
+      return await fetcher(rawUrl, { signal, onProgress, onChallenge });
     } catch (error) {
       errors.push(`${provider}: ${error.message}`);
       console.warn(`[browse] ${provider} failed for ${rawUrl}: ${error.message}`);
       if (provider === "browser" && /target crashed|crash|target closed/i.test(error.message)) {
         try {
-          return await fetcher(rawUrl, { signal, onProgress });
+          return await fetcher(rawUrl, { signal, onProgress, onChallenge });
         } catch (retryError) {
           errors.push(`browser retry: ${retryError.message}`);
           console.warn(`[browse] browser retry failed for ${rawUrl}: ${retryError.message}`);
@@ -885,7 +895,7 @@ export const toolDefinitions = () => {
   return definitions;
 };
 
-const executeToolInner = async (name, args = {}, signal = null, onProgress = null) => {
+const executeToolInner = async (name, args = {}, signal = null, onProgress = null, onChallenge = null) => {
   if (name === "web_search") {
     const result = await webSearch(String(args.query ?? "").trim(), { signal });
     return {
@@ -895,7 +905,11 @@ const executeToolInner = async (name, args = {}, signal = null, onProgress = nul
     };
   }
   if (name === "browse") {
-    const result = await browseUrl(String(args.url ?? "").trim(), { signal, onProgress });
+    const result = await browseUrl(String(args.url ?? "").trim(), {
+      signal,
+      onProgress,
+      onChallenge,
+    });
     return {
       content: `Page: ${result.title}\nURL: ${result.url}\nFetched via: ${result.provider}\n\n${result.markdown}`,
       sources: [{ title: result.title, url: result.url }],
@@ -908,8 +922,10 @@ const executeToolInner = async (name, args = {}, signal = null, onProgress = nul
 // Serialize all tool executions: only one search/browse can run at a time.
 let toolQueue = Promise.resolve();
 
-export const executeTool = (name, args = {}, signal = null, onProgress = null) => {
-  const run = toolQueue.then(() => executeToolInner(name, args, signal, onProgress));
+export const executeTool = (name, args = {}, signal = null, onProgress = null, onChallenge = null) => {
+  const run = toolQueue.then(() =>
+    executeToolInner(name, args, signal, onProgress, onChallenge),
+  );
   toolQueue = run.catch(() => {});
   return run;
 };

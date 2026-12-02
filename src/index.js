@@ -36,7 +36,7 @@ client.once("clientReady", async () => {
   console.log(`[bot] Guild: ${guild.name}`);
   const layout = await ensureLayout(guild);
   console.log(
-    `[layout] #${layout.infoChannel.name}, ${layout.newChatCategory.name}, ${layout.chatsCategory.name}, #${layout.createChatChannel.name}`,
+    `[layout] #${layout.infoChannel.name}, #${layout.failedWebChannel.name}, ${layout.newChatCategory.name}, ${layout.chatsCategory.name}, #${layout.createChatChannel.name}`,
   );
 
   await guild.commands.set(commandDefinitions);

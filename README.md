@@ -20,6 +20,7 @@ A personal AI agent that lives inside its own dedicated Discord server and is dr
 ```
 Server
 ├── #info
+├── #failed-web
 ├── ── new chat ──        (category)
 │   └── #create-chat
 └── ── chats ──           (category)
@@ -34,6 +35,11 @@ Server
 - Not placed in any category.
 - A bot-maintained read-only channel describing the bot and listing every command, with a link to settings.
 - Updated automatically when commands change; keep it pinned and view-only for members.
+
+### `#failed-web`
+
+- Not placed in any category; created automatically on startup if missing.
+- Receives the URL and a screenshot whenever Chromium hits a challenge/blocked page, so failures are inspectable without polluting the chat.
 
 ### `── new chat ──`
 

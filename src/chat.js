@@ -16,6 +16,7 @@ import {
   getMessagesBefore,
   getPrecedingUserMessage,
   getRecentMessages,
+  getSetting,
   listConversations,
   setDiscordMessageId,
   setDiscordMessageIds,
@@ -46,6 +47,20 @@ import {
 
 const TOPIC_INTERVAL_MS = 10 * 60 * 1000;
 const topicTimers = new Map();
+
+const sendFailedWeb = async (client, { url, title, screenshot }) => {
+  const id = getSetting("channel:failed-web");
+  if (!id) return;
+  const channel = client.channels.cache.get(id) ?? (await client.channels.fetch(id).catch(() => null));
+  if (!channel) return;
+  const content = `${title ? `**${truncate(title, 120)}**\n` : ""}Failed to browse: <${url}>`;
+  await channel
+    .send({
+      content: suppressEmbeds(content),
+      files: screenshot ? [{ attachment: screenshot, name: "challenge.jpg" }] : [],
+    })
+    .catch((error) => console.warn(`[failed-web] ${error.message}`));
+};
 
 const collectImages = async (attachments) => {
   const images = [];
@@ -304,6 +319,7 @@ const processTurn = async ({ message, conversation, content, images }) => {
       onToolStart: async ({ id, name, args }) => spinner?.addTool(id, name, args),
       onToolEnd: async ({ id, success }) => spinner?.endTool(id, success),
       onToolProgress: async ({ id, status }) => spinner?.setToolProgress(id, status),
+      onToolChallenge: async (challenge) => sendFailedWeb(message.client, challenge),
     });
     agentPromise.catch(() => {});
 
@@ -491,6 +507,7 @@ export const retryAssistantResponse = async ({ interaction, conversation, assist
       onToolStart: async ({ id, name, args }) => spinner.addTool(id, name, args),
       onToolEnd: async ({ id, success }) => spinner.endTool(id, success),
       onToolProgress: async ({ id, status }) => spinner.setToolProgress(id, status),
+      onToolChallenge: async (challenge) => sendFailedWeb(interaction.client, challenge),
     });
 
     const pricing = getActivePricing(conversation.provider_id, conversation.model_id);
