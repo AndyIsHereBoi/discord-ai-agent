@@ -352,7 +352,14 @@ export async function runAgent({
       }
       await onToolEnd({ id: call.id, name: call.name, args, success, error: success ? null : toolResult.content });
       sources.push(...toolResult.sources);
-      toolCalls.push({ name: call.name, summary: toolResult.summary });
+      toolCalls.push({
+        id: call.id,
+        name: call.name,
+        arguments: call.arguments,
+        result: truncate(toolResult.content, 8000),
+        success,
+        summary: toolResult.summary,
+      });
       await onToolUse(toolResult.summary);
       working.push({
         role: "tool",

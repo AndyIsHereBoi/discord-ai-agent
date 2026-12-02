@@ -262,7 +262,7 @@ The bot creates the database, the `── new chat ──` and `── chats ─
       "browser": {
         "headless": true,
         "timeoutMs": 45000,
-        "waitMs": 1200,
+        "waitMs": 300,
         "timezone": "America/Chicago"
       }
     }

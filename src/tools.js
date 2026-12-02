@@ -174,8 +174,16 @@ const browserBrowse = async (rawUrl, { signal } = {}) => {
       waitUntil: "domcontentloaded",
       timeout: Number(browserConfig.timeoutMs ?? 45_000),
     });
-    await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
-    await page.waitForTimeout(Number(browserConfig.waitMs ?? 1200));
+    // Extract as soon as real text exists. Some sites (e.g. AP) initially render
+    // content and then blank the body while scripts reload; waiting for
+    // networkidle can miss the usable content.
+    await page
+      .waitForFunction(
+        () => (document.body?.innerText?.trim().length ?? 0) > 100,
+        { timeout: 10_000, polling: 100 },
+      )
+      .catch(() => {});
+    await page.waitForTimeout(Number(browserConfig.waitMs ?? 300));
 
     const title = await page.title();
     const extracted = await page.evaluate(() => {
@@ -378,6 +386,7 @@ export const browseUrl = async (rawUrl, { signal } = {}) => {
       return await fetcher(rawUrl, { signal });
     } catch (error) {
       errors.push(`${provider}: ${error.message}`);
+      console.warn(`[browse] ${provider} failed for ${rawUrl}: ${error.message}`);
     }
   }
 

@@ -42,6 +42,7 @@ db.exec(`
     content TEXT NOT NULL,
     attachments TEXT,
     tool_calls TEXT,
+    tool_history TEXT,
     sources TEXT,
     discord_message_id TEXT,
     prompt_tokens INTEGER NOT NULL DEFAULT 0,
@@ -89,6 +90,9 @@ if (!existingMessageColumns.has("discord_message_id")) {
 if (!existingMessageColumns.has("status")) {
   db.exec("ALTER TABLE messages ADD COLUMN status TEXT NOT NULL DEFAULT 'ok'");
 }
+if (!existingMessageColumns.has("tool_history")) {
+  db.exec("ALTER TABLE messages ADD COLUMN tool_history TEXT");
+}
 
 const statements = {
   getSetting: db.prepare("SELECT value FROM settings WHERE key = ?"),
@@ -111,10 +115,10 @@ const statements = {
   deleteConversation: db.prepare("DELETE FROM conversations WHERE id = ?"),
   addMessage: db.prepare(`
     INSERT INTO messages
-      (conversation_id, role, content, attachments, tool_calls, sources, discord_message_id,
+      (conversation_id, role, content, attachments, tool_calls, tool_history, sources, discord_message_id,
        prompt_tokens, completion_tokens, cached_tokens, unit_price_input,
        unit_price_output, price_window, cost, status, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `),
   addFts: db.prepare("INSERT INTO messages_fts (rowid, content) VALUES (?, ?)"),
   deleteFtsForConversation: db.prepare(
@@ -270,6 +274,7 @@ export const addMessage = (message) => {
     content,
     attachments = null,
     toolCalls = null,
+    toolHistory = null,
     sources = null,
     discordMessageId = null,
     promptTokens = 0,
@@ -287,6 +292,7 @@ export const addMessage = (message) => {
     content,
     attachments ? JSON.stringify(attachments) : null,
     toolCalls ? JSON.stringify(toolCalls) : null,
+    toolHistory ? JSON.stringify(toolHistory) : null,
     sources ? JSON.stringify(sources) : null,
     discordMessageId,
     promptTokens,

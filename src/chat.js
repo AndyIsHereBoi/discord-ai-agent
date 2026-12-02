@@ -209,12 +209,44 @@ const startCreateChat = async ({ message, content, images }) => {
   return processTurn({ message, conversation, content, images });
 };
 
-const buildHistory = (conversationId) =>
-  getRecentMessages(conversationId, 24)
-    .filter((row) => row.role === "user" || row.role === "assistant")
-    .filter((row) => row.status !== "cancelled")
-    .map((row) => ({ role: row.role, content: row.content }))
-    .filter((row) => row.content?.trim());
+const rowsToHistory = (rows) => {
+  const result = [];
+  for (const row of rows) {
+    if (row.status === "cancelled") continue;
+    if (row.role === "assistant" && row.tool_history) {
+      let calls = [];
+      try {
+        calls = JSON.parse(row.tool_history);
+      } catch {
+        calls = [];
+      }
+      if (Array.isArray(calls) && calls.length > 0) {
+        result.push({
+          role: "assistant",
+          content: null,
+          tool_calls: calls.map((call) => ({
+            id: call.id,
+            type: "function",
+            function: { name: call.name, arguments: call.arguments ?? "{}" },
+          })),
+        });
+        for (const call of calls) {
+          result.push({
+            role: "tool",
+            tool_call_id: call.id,
+            content: String(call.result ?? call.summary ?? "Tool completed."),
+          });
+        }
+      }
+    }
+    if ((row.role === "user" || row.role === "assistant") && row.content?.trim()) {
+      result.push({ role: row.role, content: row.content });
+    }
+  }
+  return result;
+};
+
+const buildHistory = (conversationId) => rowsToHistory(getRecentMessages(conversationId, 24));
 
 const processTurn = async ({ message, conversation, content, images }) => {
   const model = getModelInfo(conversation.provider_id, conversation.model_id);
@@ -309,6 +341,7 @@ const processTurn = async ({ message, conversation, content, images }) => {
       role: "assistant",
       content: body,
       toolCalls: result.toolCalls,
+      toolHistory: result.toolCalls,
       sources: result.sources,
       discordMessageId: placeholder?.id ?? null,
       promptTokens: result.usage.promptTokens,
@@ -404,11 +437,7 @@ export const retryAssistantResponse = async ({ interaction, conversation, assist
       cancelled = true;
       await spinner.cancel();
     });
-    const history = getMessagesBefore(conversation.id, userRow.id, 24)
-      .filter((row) => row.role === "user" || row.role === "assistant")
-      .filter((row) => row.status !== "cancelled")
-      .map((row) => ({ role: row.role, content: row.content }))
-      .filter((row) => row.content?.trim());
+    const history = rowsToHistory(getMessagesBefore(conversation.id, userRow.id, 24));
 
     let retryContent = userRow.content;
     if (userRow.attachments) {
@@ -453,6 +482,7 @@ export const retryAssistantResponse = async ({ interaction, conversation, assist
       role: "assistant",
       content: body,
       toolCalls: result.toolCalls,
+      toolHistory: result.toolCalls,
       sources: result.sources,
       discordMessageId: message.id,
       promptTokens: result.usage.promptTokens,
