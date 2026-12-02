@@ -18,6 +18,7 @@ import {
   getRecentMessages,
   listConversations,
   setDiscordMessageId,
+  setDiscordMessageIds,
   setTopicUpdated,
   touchConversation,
   updateConversation,
@@ -364,19 +365,27 @@ const processTurn = async ({ message, conversation, content, images }) => {
       suppressEmbeds(`${spinner?.toolSummary() ? `${spinner.toolSummary()}\n\n` : ""}${body}`),
       1900,
     );
+    const replyMessageIds = [];
     if (spinner) {
       await spinner.finish(chunks[0], { retry: chunks.length === 1 });
+      replyMessageIds.push(placeholder.id);
     } else if (placeholder) {
       await placeholder.edit(chunks[0]).catch(() => {});
+      replyMessageIds.push(placeholder.id);
     } else {
-      await message.channel.send(chunks[0]);
+      const sent = await message.channel.send(chunks[0]);
+      replyMessageIds.push(sent.id);
     }
     for (let index = 1; index < chunks.length; index += 1) {
       const sent = await message.channel.send(chunks[index]);
+      replyMessageIds.push(sent.id);
       if (index === chunks.length - 1 && assistantId) {
         await sent.edit({ components: [retryRow(sent.id)] }).catch(() => {});
         setDiscordMessageId(assistantId, sent.id);
       }
+    }
+    if (assistantId && replyMessageIds.length > 0) {
+      setDiscordMessageIds(assistantId, replyMessageIds);
     }
     // The reply is delivered; release the channel before any cleanup that could stall.
     finishTask(message.channel.id);
@@ -417,7 +426,19 @@ const processTurn = async ({ message, conversation, content, images }) => {
 
 export const retryAssistantResponse = async ({ interaction, conversation, assistantRow, userRow }) => {
   const channel = interaction.channel;
-  const message = interaction.message;
+  const interactionMessage = interaction.message;
+  let storedIds = [];
+  try {
+    storedIds = JSON.parse(assistantRow.discord_message_ids || "[]");
+  } catch {
+    storedIds = [];
+  }
+  if (!Array.isArray(storedIds) || storedIds.length === 0) {
+    storedIds = [assistantRow.discord_message_id || interactionMessage.id];
+  }
+  const targetId = storedIds[0] || interactionMessage.id;
+  const message = (await channel.messages.fetch(targetId).catch(() => null)) ?? interactionMessage;
+  const extraIds = storedIds.slice(1).filter((id) => id !== message.id);
   const controller = new AbortController();
 
   if (!startTask(channel.id, { controller, kind: "retry", messageId: message.id })) {
@@ -432,6 +453,14 @@ export const retryAssistantResponse = async ({ interaction, conversation, assist
   let spinner = null;
   let cancelled = false;
   try {
+    // Collapse the old multi-message reply back to its first message.
+    for (const id of extraIds) {
+      const extra = await channel.messages.fetch(id).catch(() => null);
+      if (extra) await extra.delete().catch(() => {});
+    }
+    setDiscordMessageId(assistantRow.id, message.id);
+    setDiscordMessageIds(assistantRow.id, [message.id]);
+
     spinner = await attachSpinner(message, channel.id);
     setCancelHandler(channel.id, async () => {
       if (cancelled) return;
@@ -461,6 +490,7 @@ export const retryAssistantResponse = async ({ interaction, conversation, assist
       signal: controller.signal,
       onToolStart: async ({ id, name, args }) => spinner.addTool(id, name, args),
       onToolEnd: async ({ id, success }) => spinner.endTool(id, success),
+      onToolProgress: async ({ id, status }) => spinner.setToolProgress(id, status),
     });
 
     const pricing = getActivePricing(conversation.provider_id, conversation.model_id);
@@ -486,6 +516,7 @@ export const retryAssistantResponse = async ({ interaction, conversation, assist
       toolHistory: result.toolCalls,
       sources: result.sources,
       discordMessageId: message.id,
+      discordMessageIds: [message.id],
       promptTokens: result.usage.promptTokens,
       completionTokens: result.usage.completionTokens,
       cachedTokens: result.usage.cachedTokens,
@@ -501,14 +532,17 @@ export const retryAssistantResponse = async ({ interaction, conversation, assist
       completionTokens: result.usage.completionTokens,
     });
 
+    const replyMessageIds = [message.id];
     await spinner.finish(chunks[0], { retry: chunks.length === 1 });
     for (let index = 1; index < chunks.length; index += 1) {
       const sent = await channel.send(chunks[index]);
+      replyMessageIds.push(sent.id);
       if (index === chunks.length - 1) {
         await sent.edit({ components: [retryRow(sent.id)] }).catch(() => {});
         setDiscordMessageId(assistantId, sent.id);
       }
     }
+    setDiscordMessageIds(assistantId, replyMessageIds);
     finishTask(channel.id);
     scheduleTopicUpdate(channel, conversation.id).catch(() => {});
   } catch (error) {

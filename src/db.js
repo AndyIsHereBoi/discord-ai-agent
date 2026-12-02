@@ -45,6 +45,7 @@ db.exec(`
     tool_history TEXT,
     sources TEXT,
     discord_message_id TEXT,
+    discord_message_ids TEXT,
     prompt_tokens INTEGER NOT NULL DEFAULT 0,
     completion_tokens INTEGER NOT NULL DEFAULT 0,
     cached_tokens INTEGER NOT NULL DEFAULT 0,
@@ -93,6 +94,9 @@ if (!existingMessageColumns.has("status")) {
 if (!existingMessageColumns.has("tool_history")) {
   db.exec("ALTER TABLE messages ADD COLUMN tool_history TEXT");
 }
+if (!existingMessageColumns.has("discord_message_ids")) {
+  db.exec("ALTER TABLE messages ADD COLUMN discord_message_ids TEXT");
+}
 
 const statements = {
   getSetting: db.prepare("SELECT value FROM settings WHERE key = ?"),
@@ -115,10 +119,11 @@ const statements = {
   deleteConversation: db.prepare("DELETE FROM conversations WHERE id = ?"),
   addMessage: db.prepare(`
     INSERT INTO messages
-      (conversation_id, role, content, attachments, tool_calls, tool_history, sources, discord_message_id,
+      (conversation_id, role, content, attachments, tool_calls, tool_history, sources,
+       discord_message_id, discord_message_ids,
        prompt_tokens, completion_tokens, cached_tokens, unit_price_input,
        unit_price_output, price_window, cost, status, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `),
   addFts: db.prepare("INSERT INTO messages_fts (rowid, content) VALUES (?, ?)"),
   deleteFtsForConversation: db.prepare(
@@ -141,6 +146,9 @@ const statements = {
     "SELECT * FROM messages WHERE conversation_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
   ),
   updateDiscordMessageId: db.prepare("UPDATE messages SET discord_message_id = ? WHERE id = ?"),
+  updateDiscordMessageIds: db.prepare(
+    "UPDATE messages SET discord_message_ids = ? WHERE id = ?",
+  ),
   deleteMessage: db.prepare("DELETE FROM messages WHERE id = ?"),
   deleteMessageFts: db.prepare("DELETE FROM messages_fts WHERE rowid = ?"),
   messageCount: db.prepare("SELECT COUNT(*) AS count FROM messages WHERE conversation_id = ?"),
@@ -277,6 +285,7 @@ export const addMessage = (message) => {
     toolHistory = null,
     sources = null,
     discordMessageId = null,
+    discordMessageIds = null,
     promptTokens = 0,
     completionTokens = 0,
     cachedTokens = 0,
@@ -295,6 +304,7 @@ export const addMessage = (message) => {
     toolHistory ? JSON.stringify(toolHistory) : null,
     sources ? JSON.stringify(sources) : null,
     discordMessageId,
+    discordMessageIds ? JSON.stringify(discordMessageIds) : null,
     promptTokens,
     completionTokens,
     cachedTokens,
@@ -334,6 +344,10 @@ export const getMessagesBefore = (conversationId, beforeId, limit = 24) =>
 
 export const setDiscordMessageId = (id, discordMessageId) => {
   statements.updateDiscordMessageId.run(discordMessageId, id);
+};
+
+export const setDiscordMessageIds = (id, ids) => {
+  statements.updateDiscordMessageIds.run(JSON.stringify(ids), id);
 };
 
 export const deleteMessage = (id) => {
