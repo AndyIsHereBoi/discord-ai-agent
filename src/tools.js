@@ -9,9 +9,18 @@ import { getSetting, recordApiUsage, setSetting } from "./db.js";
 import { truncate } from "./util.js";
 
 const stealth = StealthPlugin();
-// Keep the profile consistent with the Linux host instead of spoofing
-// Windows/4-cores in the page realm while workers see Linux/real cores.
-for (const evasion of ["navigator.hardwareConcurrency", "webgl.vendor", "user-agent-override"]) {
+// Keep the profile consistent with the Linux host and avoid own-property
+// patches that fingerprinting scripts detect. Real webdriver/languages/plugins
+// behavior is left to the browser.
+for (const evasion of [
+  "navigator.hardwareConcurrency",
+  "navigator.webdriver",
+  "navigator.languages",
+  "navigator.plugins",
+  "navigator.permissions",
+  "webgl.vendor",
+  "user-agent-override",
+]) {
   stealth.enabledEvasions.delete(evasion);
 }
 chromium.use(stealth);
@@ -98,7 +107,7 @@ const clientHintsScript = (fullVersion) => {
         },
       };
       try {
-        Object.defineProperty(navigator, 'userAgentData', {
+        Object.defineProperty(Navigator.prototype, 'userAgentData', {
           configurable: true,
           enumerable: true,
           get: () => data,
@@ -259,17 +268,15 @@ const getBrowser = async () => {
 };
 
 const STEALTH_SCRIPT = `
-  Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-  Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
-  Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
-  window.chrome = window.chrome || { runtime: {} };
-  const originalQuery = window.navigator.permissions && window.navigator.permissions.query;
-  if (originalQuery) {
-    window.navigator.permissions.query = (parameters) =>
-      parameters.name === 'notifications'
-        ? Promise.resolve({ state: Notification.permission })
-        : originalQuery(parameters);
-  }
+  (() => {
+    try {
+      Object.defineProperty(Navigator.prototype, 'webdriver', {
+        configurable: true,
+        get: () => false,
+      });
+    } catch {}
+    if (!window.chrome) window.chrome = { runtime: {} };
+  })();
 `;
 
 const browserBrowse = async (rawUrl, { signal, onProgress } = {}) => {
