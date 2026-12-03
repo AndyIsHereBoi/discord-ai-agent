@@ -62,6 +62,42 @@ const sendFailedWeb = async (client, { url, title, screenshot }) => {
     .catch((error) => console.warn(`[failed-web] ${error.message}`));
 };
 
+const notifyAlreadyRunning = async (message) => {
+  const attachmentLinks = [...message.attachments.values()].map((attachment) => `<${attachment.url}>`);
+  const dmText = [
+    "Your message wasn't processed because a response is already running in that channel.",
+    "Here it is so you can copy it again:",
+    "",
+    message.content || "(no text)",
+    ...(attachmentLinks.length > 0 ? ["", "Attachments:", ...attachmentLinks] : []),
+  ].join("\n");
+
+  let dmSent = false;
+  try {
+    for (const chunk of chunkMarkdown(suppressEmbeds(dmText), 1900)) {
+      await message.author.send(chunk);
+    }
+    dmSent = true;
+  } catch {
+    dmSent = false;
+  }
+
+  if (dmSent) await message.delete().catch(() => {});
+
+  const notice = await message.channel
+    .send(
+      dmSent
+        ? "A response is already running in this channel. I DM'd your message back to you."
+        : "A response is already running in this channel. I couldn't DM you, so your message was left in place.",
+    )
+    .catch(() => null);
+
+  if (notice) {
+    const timer = setTimeout(() => notice.delete().catch(() => {}), 5_000);
+    timer.unref?.();
+  }
+};
+
 const collectImages = async (attachments) => {
   const images = [];
   for (const attachment of attachments.values()) {
@@ -275,9 +311,7 @@ const processTurn = async ({ message, conversation, content, images }) => {
 
   const controller = new AbortController();
   if (!startTask(message.channel.id, { controller, kind: "prompt" })) {
-    await message
-      .reply("A response is already running in this channel. Stop it before sending another message.")
-      .catch(() => {});
+    await notifyAlreadyRunning(message);
     return;
   }
 
